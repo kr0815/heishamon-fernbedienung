@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heishamon Fernbedienung (Browser)</title>
+<style>
+  :root {
+    --bg: #14171c;
+    --card: #1e232b;
+    --card2: #262c36;
+    --text: #e8ebef;
+    --muted: #8891a0;
+    --border: #2c3340;
+    --accent: #3b8ef0;
+    --accent-dark: #2a6fc4;
+    --on: #3ec06a;
+    --off: #e0564f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.35rem; margin: 8px 0 2px; }
+  h2 { font-size: .95rem; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: .82rem; margin-bottom: 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; }
+  label { font-size: .8rem; color: var(--muted); min-width: 90px; }
+  input[type=text], input[type=number] {
+    flex: 1; min-width: 90px; padding: 8px 10px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .9rem; background: #101317; color: var(--text);
+    color-scheme: dark;
+  }
+  button {
+    padding: 9px 14px; border: none; border-radius: 8px; background: var(--accent);
+    color: #fff; font-size: .88rem; cursor: pointer;
+  }
+  button:hover { background: var(--accent-dark); }
+  button.secondary { background: var(--card2); color: var(--text); }
+  button.on { background: var(--on); }
+  button.off { background: var(--off); }
+  #status { font-weight: 600; }
+  #status.connected { color: var(--on); }
+  #status.disconnected { color: var(--off); }
+  #status.connecting { color: #c98a2f; }
+
+  .segmented { display: flex; gap: 6px; flex-wrap: wrap; }
+  .segmented button { background: var(--card2); color: var(--text); flex: 1; min-width: 90px; }
+  .segmented button.active { background: var(--accent); }
+  .segmented.small button { padding: 6px 10px; font-size: .82rem; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap: 10px; }
+  .stat { background: var(--card2); border-radius: 10px; padding: 10px 12px; }
+  .stat .label { font-size: .72rem; color: var(--muted); }
+  .stat .value { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button { width: 36px; padding: 7px 0; }
+  .val { min-width: 46px; text-align: center; font-weight: 600; }
+
+  .curve-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .curve-grid .field { display: flex; flex-direction: column; gap: 4px; }
+  .curve-grid input { width: 100%; min-width: 0; }
+  .curve-grid .field span { font-size: .74rem; color: var(--muted); }
+
+  svg#curveChart { width: 100%; height: auto; margin-top: 12px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  th, td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  #search { width: 100%; margin-bottom: 8px; }
+  select, input[type=time] {
+    padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: .88rem; background: #101317; color: var(--text); color-scheme: dark;
+  }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  .switch { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; font-weight: 700; font-size: .85rem; color: var(--text); }
+  .switch input { appearance: none; -webkit-appearance: none; width: 44px; height: 24px; border-radius: 12px;
+    background: #3a4252; position: relative; transition: background .2s; flex: none; margin: 0; }
+  .switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; transition: left .2s; }
+  .switch input:checked { background: var(--on); }
+  .switch input:checked::after { left: 23px; }
+
+  .tablewrap { overflow-x: auto; }
+  table.sched { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  table.sched th { color: var(--muted); font-weight: 600; font-size: .72rem; padding: 4px 3px; text-align: center;
+    border-bottom: 1px solid var(--border); white-space: nowrap; }
+  table.sched th.l { text-align: left; }
+  table.sched td { padding: 6px 3px; border-bottom: 1px solid var(--border); text-align: center; vertical-align: middle; }
+  table.sched td.l { text-align: left; }
+  table.sched select { width: 100%; min-width: 170px; }
+  table.sched input[type=time] { width: 104px; }
+  table.sched tr.off td:not(:first-child):not(:last-child) { opacity: .4; }
+  table.sched.master-off tbody { opacity: .45; }
+  table.sched button.x { padding: 4px 9px; }
+  .loglist { font-size: .76rem; color: var(--muted); font-family: ui-monospace, Consolas, monospace; max-height: 130px; overflow-y: auto; }
+  .loglist div { padding: 2px 0; border-bottom: 1px solid var(--border); }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--card2);
+    border: 1px solid var(--border); padding: 9px 16px; border-radius: 10px; font-size: .85rem;
+    opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 10; }
+  #toast.show { opacity: 1; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .85rem; margin-bottom: 8px; }
+  .modepill { background: var(--accent); color: #fff; border-radius: 8px; padding: 5px 12px; font-weight: 600; font-size: .88rem; }
+  .toplink { color: var(--accent); text-decoration: none; font-size: .85rem; }
+</style>
+</head>
+<body>
+
+<h1>🌡️ Heishamon Fernbedienung</h1>
+<div class="sub">Browser-Version – spricht direkt per MQTT-WebSocket mit dem Broker · <a class="toplink" href="#" onclick="mqttSettings();return false;">⚙ Verbindung</a><a id="reglerLink" hidden></a></div>
+
+<div class="card">
+  <div class="row" style="justify-content: space-between;">
+    <span>Broker: <span id="status" class="connecting">Verbinde…</span></span>
+    <span class="sub" style="margin:0;" id="mqttInfo">MQTT: –</span>
+  </div>
+</div>
+
+<div class="card" id="mqttCfg" style="display:none">
+  <style>#mqttCfg input[type=password]{flex:1;min-width:90px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:.9rem;background:#101317;color:var(--text);color-scheme:dark;}</style>
+  <h2>Verbindung zum MQTT-Broker</h2>
+  <div class="sub">Der Broker braucht einen WebSocket-Listener (Mosquitto: <code>listener 9001</code> und <code>protocol websockets</code>). Die Angaben bleiben nur in diesem Browser gespeichert.</div>
+  <div class="row"><label>Adresse</label><input type="text" id="mc_host" placeholder="z. B. 192.168.178.47"></div>
+  <div class="row"><label>Port</label><input type="number" id="mc_port" placeholder="9001"></div>
+  <div class="row"><label>Pfad</label><input type="text" id="mc_path" placeholder="/mqtt"></div>
+  <div class="row"><label>TLS (wss)</label><input type="checkbox" id="mc_tls"></div>
+  <div class="row"><label>Benutzer</label><input type="text" id="mc_user" placeholder="leer = ohne"></div>
+  <div class="row"><label>Passwort</label><input type="password" id="mc_pass"></div>
+  <div class="row"><label>Topic-Präfix</label><input type="text" id="mc_prefix" placeholder="panasonic_heat_pump"></div>
+  <div class="row"><button onclick="mqttSave()">Speichern &amp; verbinden</button><button class="secondary" onclick="mqttCancel()">Abbrechen</button></div>
+</div>
+
+<div class="card" style="display:none">
+  <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+    <h2 style="margin:0;">⏰ Zeitsteuerung Ein / Aus</h2>
+    <label class="switch" title="Zeitsteuerung insgesamt ein- oder ausschalten">
+      <input type="checkbox" id="schedMaster" onchange="setMaster(this.checked)">
+      <span id="schedMasterText">–</span>
+    </label>
+  </div>
+  <div class="tablewrap">
+    <table class="sched" id="schedTable">
+      <thead><tr>
+        <th title="Eintrag aktiv">Aktiv</th><th>Uhrzeit</th><th class="l">Aktion</th>
+        <th>Mo</th><th>Di</th><th>Mi</th><th>Do</th><th>Fr</th><th>Sa</th><th>So</th><th></th>
+      </tr></thead>
+      <tbody id="schedList"></tbody>
+    </table>
+  </div>
+  <div class="row" style="margin-top:10px;">
+    <button class="secondary" onclick="addSchedule()">+ Eintrag</button>
+    <span id="schedMsg" class="sub" style="margin:0;"></span>
+  </div>
+  <div class="sub" style="margin:10px 0 0;">Der Server führt die Zeiten aus, auch wenn diese Seite geschlossen ist (Zeitzone: <span id="tzInfo">–</span>). Nach dem Senden prüft er, ob die Wärmepumpe den Wert übernommen hat, und wiederholt bis zu zweimal.</div>
+  <div class="sub" style="margin:12px 0 4px;">Letzte Aktionen</div>
+  <div id="logList" class="loglist"></div>
+</div>
+
+<div class="card">
+  <h2>Überblick</h2>
+  <div class="stats-grid">
+    <div class="stat"><div class="label">Außentemp.</div><div class="value" id="s_outside">–</div></div>
+    <div class="stat"><div class="label">Vorlauf</div><div class="value" id="s_out">–</div></div>
+    <div class="stat"><div class="label">Rücklauf</div><div class="value" id="s_in">–</div></div>
+    <div class="stat"><div class="label">Warmwasser</div><div class="value" id="s_dhw">–</div></div>
+    <div class="stat"><div class="label">Kompressor</div><div class="value" id="s_comp">–</div></div>
+    <div class="stat"><div class="label">Durchfluss</div><div class="value" id="s_flow">–</div></div>
+    <div class="stat"><div class="label">Spreizung (ist)</div><div class="value" id="s_spread">–</div></div>
+    <div class="stat"><div class="label">Wärmeleistung (ber.)</div><div class="value" id="s_power">–</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Betrieb</h2>
+  <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+    <strong id="powerLabel">Status: unbekannt</strong>
+    <div>
+      <button class="on" onclick="sendCmd('SetHeatpump','1')">EIN</button>
+      <button class="off" onclick="sendCmd('SetHeatpump','0')">AUS</button>
+    </div>
+  </div>
+  <label style="min-width:auto; display:block; margin-bottom:6px;">Modus</label>
+  <div class="segmented" id="modeButtons">
+    <button onclick="setMode(0)" data-mode="0">🔥 Heizen</button>
+    <button onclick="setMode(1)" data-mode="1">❄️ Kühlen</button>
+    <button onclick="setMode(2)" data-mode="2">🔄 Auto</button>
+    <button onclick="setMode(3)" data-mode="3">💧 Warmwasser</button>
+    <button onclick="setMode(4)" data-mode="4">🔥💧 Heizen + WW</button>
+    <button onclick="setMode(6)" data-mode="6">🔄💧 Auto + WW</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>🤫 Flüstermodus</h2>
+  <div class="segmented" id="quietButtons">
+    <button onclick="setQuiet(0)" data-quiet="0">Aus</button>
+    <button onclick="setQuiet(1)" data-quiet="1">Stufe 1</button>
+    <button onclick="setQuiet(2)" data-quiet="2">Stufe 2</button>
+    <button onclick="setQuiet(3)" data-quiet="3">Stufe 3</button>
+  </div>
+  <div class="sub" style="margin: 8px 0 10px;">Stufe 1 = weniger Leistung, Stufe 3 = leiseste Stufe mit der geringsten Leistung.</div>
+  <label style="min-width:auto; display:block; margin-bottom:6px;">Priorität im Flüstermodus</label>
+  <div class="segmented small" id="quietPrioButtons">
+    <button onclick="setQuietPrio(0)" data-qprio="0">🔇 Lautstärke</button>
+    <button onclick="setQuietPrio(1)" data-qprio="1">⚡ Leistung</button>
+  </div>
+  <div class="sub" style="margin: 8px 0 0;" id="quietSched">Zeitplan der Wärmepumpe: –</div>
+</div>
+
+<div class="card">
+  <h2>Heizen – Zone 1</h2>
+  <div class="row" style="margin-bottom:10px;">
+    <label style="min-width:auto;">Die Wärmepumpe regelt nach:</label>
+    <span class="modepill" id="z1ModeLabel">–</span>
+  </div>
+  <div class="sub" style="margin:-4px 0 10px;">Umschalten zwischen Heizkurve und Festwert am Panasonic-Bedienteil (Heizungseinstellungen → Wassertemperatur).</div>
+  <div class="row">
+    <label id="z1StepperLabel">Zieltemp.</label>
+    <div class="stepper">
+      <button class="secondary" onclick="step('z1',-1)">−</button>
+      <span class="val" id="z1val">–</span>
+      <button class="secondary" onclick="step('z1',1)">+</button>
+      <button onclick="sendZ1()">setzen</button>
+    </div>
+  </div>
+  <div class="sub" id="z1Hint" style="margin: 8px 0 0;">Festwert: 20–55 °C absolute Vorlauftemperatur. Heizkurve: −5 bis +5 K Verschiebung der Kurve.</div>
+  <div class="sub" id="reglerHint" style="margin: 6px 0 0;"></div>
+</div>
+
+<div class="card">
+  <h2>Heizkurve – Zone 1</h2>
+  <div class="sub" style="margin-top:-4px;">Vorlauf-Solltemperatur in Abhängigkeit der Außentemperatur.</div>
+  <div class="curve-grid">
+    <div class="field"><span>Vorlauf bei kalter Außentemp.</span><input type="number" id="curveTargetHigh" value="42" oninput="renderCurveChart()"></div>
+    <div class="field"><span>Außentemp. „kalt"</span><input type="number" id="curveOutsideLow" value="-5" oninput="renderCurveChart()"></div>
+    <div class="field"><span>Vorlauf bei milder Außentemp.</span><input type="number" id="curveTargetLow" value="35" oninput="renderCurveChart()"></div>
+    <div class="field"><span>Außentemp. „mild"</span><input type="number" id="curveOutsideHigh" value="15" oninput="renderCurveChart()"></div>
+  </div>
+  <div class="row" style="margin-top:10px;">
+    <button onclick="sendCurve()">Heizkurve senden</button>
+    <button class="secondary" id="vorschlagBtn" onclick="vorschlagUebernehmen()" hidden>Vorschlag des VL-Reglers eintragen</button>
+  </div>
+  <div class="sub" id="vorschlagText" style="margin: 8px 0 0;"></div>
+  <svg id="curveChart" viewBox="0 0 320 170" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<div class="card">
+  <h2>Pumpe &amp; Spreizung</h2>
+  <div class="row">
+    <label>Spreizung Heizen (K)</label>
+    <div class="stepper">
+      <button class="secondary" onclick="stepDelta(-1)">−</button>
+      <span class="val" id="deltaval">–</span>
+      <button class="secondary" onclick="stepDelta(1)">+</button>
+      <button onclick="sendDelta()">setzen</button>
+    </div>
+  </div>
+  <div class="sub" style="margin:8px 0 0;">An der WP eingestellt: <span id="deltaCur">–</span> · Bereich 1–15 K · größere Spreizung = weniger Durchfluss</div>
+  <div class="sub" id="flowModeInfo" style="margin:4px 0 0;"></div>
+  <div class="row" style="margin-top:12px;">
+    <label>Pumpe max. (Duty)</label>
+    <div class="stepper">
+      <button class="secondary" onclick="stepDuty(-5)">−</button>
+      <span class="val" id="dutyval">–</span>
+      <button class="secondary" onclick="stepDuty(5)">+</button>
+      <button onclick="sendDuty()">setzen</button>
+    </div>
+  </div>
+  <div class="sub" style="margin:8px 0 0;">An der WP eingestellt: <span id="dutyMaxCur">–</span> · Bereich 64–254 · Pumpe jetzt: <span id="dutyNow">–</span></div>
+  <div class="sub" id="dutyInfo" style="margin:4px 0 0;"></div>
+</div>
+
+<div class="card">
+  <h2>Kühlen &amp; Warmwasser</h2>
+  <div class="row">
+    <label>Kühlen (Z1)</label>
+    <div class="stepper">
+      <button class="secondary" onclick="step('z1c',-1)">−</button>
+      <span class="val" id="z1cval">18</span>
+      <button class="secondary" onclick="step('z1c',1)">+</button>
+      <button onclick="sendZ1Cool()">setzen</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>Warmwasser</label>
+    <div class="stepper">
+      <button class="secondary" onclick="step('dhw',-1)">−</button>
+      <span class="val" id="dhwval">45</span>
+      <button class="secondary" onclick="step('dhw',1)">+</button>
+      <button onclick="sendDhw()">setzen</button>
+    </div>
+  </div>
+</div>
+
+<details class="card">
+  <summary>Eigener Befehl / Live-Werte</summary>
+  <div class="row">
+    <label>Command</label>
+    <input type="text" id="cmdName" placeholder="z.B. SetOperationMode">
+    <input type="text" id="cmdVal" placeholder="Wert" style="max-width:100px;">
+    <button onclick="sendCustom()">Senden</button>
+  </div>
+  <div class="row" style="margin-top:14px;">
+    <input type="text" id="search" placeholder="Live-Werte filtern (z.B. Temp, Mode)…" oninput="renderTable()">
+  </div>
+  <table>
+    <thead><tr><th>Topic</th><th>Wert</th></tr></thead>
+    <tbody id="stateBody"><tr><td colspan="2" class="sub">Noch keine Daten – verbinde zuerst.</td></tr></tbody>
+  </table>
+</details>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<script>(function shim(){
+  var DEF={host:'',port:9001,path:'/mqtt',tls:false,user:'',pass:'',prefix:'panasonic_heat_pump'};
+  var saved=null; try{ saved=JSON.parse(localStorage.getItem('hm_mqtt')||'null'); }catch(e){}
+  var C=Object.assign({},DEF,saved||{});
+  var F=['host','port','path','user','pass','prefix'];
+  window.mqttSettings=function(){ F.forEach(function(k){ document.getElementById('mc_'+k).value=C[k]; }); document.getElementById('mc_tls').checked=!!C.tls; document.getElementById('mqttCfg').style.display='block'; };
+  window.mqttCancel=function(){ document.getElementById('mqttCfg').style.display='none'; };
+  window.mqttSave=function(){ var c={}; F.forEach(function(k){ c[k]=document.getElementById('mc_'+k).value.trim(); }); c.port=parseInt(c.port,10)||9001; c.tls=document.getElementById('mc_tls').checked; if(!c.host){ alert('Bitte die Adresse des Brokers eintragen.'); return; } try{ localStorage.setItem('hm_mqtt',JSON.stringify(c)); }catch(e){} location.reload(); };
+  if(!saved||!saved.host){ document.addEventListener('DOMContentLoaded',function(){ window.mqttSettings(); }); }
+  var client=null, lwt='–';
+  function FakeES(){ var self=this; this.l={}; setTimeout(function(){ self.start(); },0); }
+  FakeES.prototype.addEventListener=function(n,f){ (this.l[n]=this.l[n]||[]).push(f); };
+  FakeES.prototype.emit=function(n,d){ (this.l[n]||[]).forEach(function(f){ f({data:JSON.stringify(d)}); }); };
+  FakeES.prototype.start=function(){
+    var self=this;
+    self.emit('snapshot',{prefix:C.prefix,timezone:'–',state:{},status:{mqtt:false,lwt:'–'},schedule:[],schedule_enabled:false,log:[]});
+    if(!C.host){ self.onerror&&self.onerror(); return; }
+    if(typeof mqtt==='undefined'){ self.onerror&&self.onerror(); return; }
+    var url=(C.tls?'wss://':'ws://')+C.host+':'+C.port+(C.path||'');
+    try{ client=mqtt.connect(url,{username:C.user||undefined,password:C.pass||undefined,reconnectPeriod:5000,connectTimeout:8000}); }catch(e){ self.onerror&&self.onerror(); return; }
+    client.on('connect',function(){ self.onopen&&self.onopen(); client.subscribe(C.prefix+'/main/#'); client.subscribe(C.prefix+'/LWT'); self.emit('status',{mqtt:true,lwt:lwt}); });
+    client.on('close',function(){ self.onerror&&self.onerror(); self.emit('status',{mqtt:false,lwt:lwt}); });
+    client.on('message',function(t,p){ var v=p.toString(); if(t===C.prefix+'/LWT'){ lwt=v; self.emit('status',{mqtt:true,lwt:v}); return; } self.emit('state',{t:t,v:v}); });
+  };
+  window.EventSource=FakeES;
+  var realFetch=window.fetch.bind(window);
+  function json(o,st){ return Promise.resolve(new Response(JSON.stringify(o),{status:st||200,headers:{'Content-Type':'application/json'}})); }
+  window.fetch=function(u,o){
+    u=String(u);
+    if(u==='api/cmd'){ var b={}; try{ b=JSON.parse(o.body); }catch(e){} if(!client||!client.connected) return json({error:'nicht mit dem Broker verbunden'},503); client.publish(C.prefix+'/commands/'+b.name,String(b.value)); return json({ok:true}); }
+    if(u.indexOf('api/')===0) return json({error:'in der Browser-Version nicht vorhanden'},404);
+    return realFetch(u,o);
+  };
+})();</script>
+<script>
+let state = {};
+let z1 = 35, z1c = 18, dhw = 45;
+let z1Mode = null;   // 'curve' | 'direct' – kommt von der Wärmepumpe (Heating_Mode)
+let z1Known = false; // erst senden, wenn der echte Sollwert bekannt ist
+let outsideTemp = null;
+
+function setStatus(text, cls) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = cls;
+}
+let PREFIX = 'heishamon';
+function prefix() { return PREFIX; }
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function applyStatus(s) {
+  document.getElementById('mqttInfo').textContent =
+    'MQTT: ' + (s.mqtt ? 'verbunden' : 'getrennt') + ' · Heishamon: ' + s.lwt;
+}
+
+let tablePending = false;
+function scheduleTable() {
+  if (tablePending) return;
+  tablePending = true;
+  requestAnimationFrame(() => { tablePending = false; renderTable(); });
+}
+
+function connect() {
+  const es = new EventSource('events');
+  es.onopen = () => setStatus('verbunden', 'connected');
+  es.onerror = () => setStatus('Verbindung verloren – verbinde neu…', 'connecting');
+  es.addEventListener('snapshot', ev => {
+    const d = JSON.parse(ev.data);
+    PREFIX = d.prefix;
+    document.getElementById('tzInfo').textContent = d.timezone;
+    state = {};
+    for (const [t, v] of Object.entries(d.state)) { state[t] = v; onState(t, v); }
+    applyStatus(d.status);
+    schedule = d.schedule;
+    schedEnabled = d.schedule_enabled !== false;
+    renderSchedule();
+    renderLog(d.log);
+    scheduleTable();
+  });
+  es.addEventListener('state', ev => {
+    const d = JSON.parse(ev.data);
+    state[d.t] = d.v;
+    onState(d.t, d.v);
+    scheduleTable();
+  });
+  es.addEventListener('status', ev => applyStatus(JSON.parse(ev.data)));
+  es.addEventListener('schedule', ev => {
+    const d = JSON.parse(ev.data);
+    schedule = d.entries;
+    schedEnabled = d.enabled;
+    renderSchedule();
+  });
+  es.addEventListener('log', ev => addLog(JSON.parse(ev.data)));
+}
+
+function onState(topic, val) {
+  const p = prefix() + '/main/';
+  if (!topic.startsWith(p)) return;
+  const short = topic.slice(p.length);
+
+  const map = { 'Outside_Temp': 's_outside', 'Main_Outlet_Temp': 's_out', 'Main_Inlet_Temp': 's_in',
+    'DHW_Temp': 's_dhw', 'Compressor_Freq': 's_comp' };
+  if (map[short]) document.getElementById(map[short]).textContent = val + (short === 'Compressor_Freq' ? ' Hz' : ' °C');
+
+  if (short === 'Pump_Flow' || short === 'Main_Outlet_Temp' || short === 'Main_Inlet_Temp') updateFlowStats();
+  if (short === 'Heat_Delta') onHeatDelta(val);
+  if (short === 'Pump_Flowrate_Mode') onFlowMode(val);
+  if (short === 'Max_Pump_Duty' || short === 'Pump_Duty' || short === 'Pump_Speed') onPumpDuty();
+  if (short === 'Outside_Temp') { outsideTemp = parseFloat(val); renderCurveChart(); }
+  if (short === 'Heatpump_State') document.getElementById('powerLabel').textContent = 'Status: ' + (val === '1' ? 'EIN' : 'AUS');
+  if (short === 'Operating_Mode_State') {
+    const shown = ({ '7': '2', '8': '6' })[val] || val;  // Auto(Kühlen) wird wie Auto angezeigt
+    document.querySelectorAll('#modeButtons button').forEach(b => b.classList.toggle('active', b.dataset.mode === shown));
+  }
+  if (short === 'Quiet_Mode_Level') {
+    document.querySelectorAll('#quietButtons button').forEach(b => b.classList.toggle('active', b.dataset.quiet === val));
+  }
+  if (short === 'Quiet_Mode_Priority') {
+    document.querySelectorAll('#quietPrioButtons button').forEach(b => b.classList.toggle('active', b.dataset.qprio === val));
+  }
+  if (short === 'Quiet_Mode_Schedule') {
+    document.getElementById('quietSched').textContent = 'Zeitplan der Wärmepumpe: ' + (val === '1' ? 'aktiv' : 'inaktiv');
+  }
+  if (short === 'Heating_Mode') {
+    z1Mode = (val === '0') ? 'curve' : 'direct';
+    updateZ1ModeUI();
+  }
+  if (short === 'Z1_Heat_Request_Temp') { z1 = parseFloat(val); z1Known = true; document.getElementById('z1val').textContent = z1; }
+  if (short === 'Z1_Cool_Request_Temp') { z1c = parseFloat(val); document.getElementById('z1cval').textContent = z1c; }
+  if (short === 'DHW_Target_Temp') { dhw = parseFloat(val); document.getElementById('dhwval').textContent = dhw; }
+  if (short === 'Z1_Heat_Curve_Target_High_Temp') { document.getElementById('curveTargetHigh').value = val; renderCurveChart(); }
+  if (short === 'Z1_Heat_Curve_Target_Low_Temp') { document.getElementById('curveTargetLow').value = val; renderCurveChart(); }
+  if (short === 'Z1_Heat_Curve_Outside_High_Temp') { document.getElementById('curveOutsideHigh').value = val; renderCurveChart(); }
+  if (short === 'Z1_Heat_Curve_Outside_Low_Temp') { document.getElementById('curveOutsideLow').value = val; renderCurveChart(); }
+}
+
+function renderTable() {
+  const body = document.getElementById('stateBody');
+  const filter = document.getElementById('search').value.toLowerCase();
+  const keys = Object.keys(state).filter(k => k.toLowerCase().includes(filter)).sort();
+  if (!keys.length) { body.innerHTML = '<tr><td colspan="2" class="sub">Keine Werte (noch keine Daten empfangen oder Filter zu eng).</td></tr>'; return; }
+  body.innerHTML = keys.map(k => `<tr><td>${k.split('/').slice(-1)[0]}</td><td>${state[k]}</td></tr>`).join('');
+}
+
+function sendCmd(name, val) {
+  fetch('api/cmd', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name, value: String(val) })
+  }).then(r => r.json().then(j => {
+    if (!r.ok) throw new Error(j.error || r.status);
+    toast('Gesendet: ' + name + ' = ' + (String(val).length > 24 ? '…' : val));
+  })).catch(e => toast('Fehler: ' + e.message));
+}
+// --- Pumpen-Obergrenze ---
+let maxDuty = 106, maxDutyKnown = false;
+function onPumpDuty() {
+  const mx = parseInt(state[prefix() + '/main/Max_Pump_Duty'], 10);
+  const du = parseInt(state[prefix() + '/main/Pump_Duty'], 10);
+  const sp = state[prefix() + '/main/Pump_Speed'];
+  if (!isNaN(mx)) {
+    document.getElementById('dutyMaxCur').textContent = mx;
+    if (!maxDutyKnown) { maxDuty = mx; document.getElementById('dutyval').textContent = mx; }
+    maxDutyKnown = true;
+  }
+  if (!isNaN(du)) document.getElementById('dutyNow').textContent = du + (sp !== undefined ? ' · ' + sp + ' U/min' : '');
+  if (!isNaN(mx) && !isNaN(du)) document.getElementById('dutyInfo').textContent = du >= mx
+    ? 'Pumpe läuft an der Obergrenze – die eingestellte Spreizung wird evtl. nicht erreicht.'
+    : 'Pumpe hat noch Reserve bis zur Obergrenze.';
+}
+function stepDuty(dir) {
+  maxDuty = Math.min(254, Math.max(64, maxDuty + dir));
+  document.getElementById('dutyval').textContent = maxDuty;
+}
+function sendDuty() {
+  if (!maxDutyKnown) { toast('Aktuelle Obergrenze noch unbekannt – bitte kurz warten.'); return; }
+  sendCmd('SetMaxPumpDuty', maxDuty);
+}
+
+// --- Durchfluss / Spreizung ---
+let heatDelta = 5, heatDeltaKnown = false;
+function getMain(k) { return parseFloat(state[prefix() + '/main/' + k]); }
+function updateFlowStats() {
+  const f = getMain('Pump_Flow'), vl = getMain('Main_Outlet_Temp'), rl = getMain('Main_Inlet_Temp');
+  if (!isNaN(f)) document.getElementById('s_flow').textContent = f.toFixed(1) + ' l/min';
+  if (!isNaN(vl) && !isNaN(rl)) document.getElementById('s_spread').textContent = (vl - rl).toFixed(1) + ' K';
+  if (!isNaN(f) && !isNaN(vl) && !isNaN(rl)) document.getElementById('s_power').textContent = (f * (vl - rl) * 4.18 / 60).toFixed(1) + ' kW';
+}
+function onHeatDelta(val) {
+  const d = parseInt(val, 10);
+  if (isNaN(d)) return;
+  document.getElementById('deltaCur').textContent = d + ' K';
+  if (!heatDeltaKnown) { heatDelta = d; document.getElementById('deltaval').textContent = d; }
+  heatDeltaKnown = true;
+}
+function onFlowMode(val) {
+  document.getElementById('flowModeInfo').textContent = val === '0'
+    ? 'Pumpe regelt nach Spreizung (ΔT) – die Einstellung wirkt auf den Durchfluss.'
+    : 'Pumpe läuft auf max. Leistung (Pump_Flowrate_Mode = ' + val + ') – die Spreizung wirkt dann nicht auf den Durchfluss.';
+}
+function stepDelta(dir) {
+  heatDelta = Math.min(15, Math.max(1, heatDelta + dir));
+  document.getElementById('deltaval').textContent = heatDelta;
+}
+function sendDelta() {
+  if (!heatDeltaKnown) { toast('Aktuelle Spreizung noch unbekannt – bitte kurz warten.'); return; }
+  sendCmd('SetFloorHeatDelta', heatDelta);
+}
+
+function sendCustom() {
+  const name = document.getElementById('cmdName').value.trim();
+  const val = document.getElementById('cmdVal').value.trim();
+  if (!name) { alert('Bitte Command-Namen angeben.'); return; }
+  sendCmd(name, val);
+}
+function setMode(code) { sendCmd('SetOperationMode', code); }
+function setQuiet(level) { sendCmd('SetQuietMode', level); }
+function setQuietPrio(p) { sendCmd('SetQuietModePriority', p); }
+
+// Gültiger Bereich je nach Regelungsart der Wärmepumpe
+function z1Range() { return z1Mode === 'curve' ? [-5, 5] : [20, 55]; }
+function updateZ1ModeUI() {
+  document.getElementById('z1ModeLabel').textContent =
+    z1Mode === 'curve' ? '📈 Heizkurve' : z1Mode === 'direct' ? '🎯 Festwert' : 'unbekannt';
+  document.getElementById('z1StepperLabel').textContent = (z1Mode === 'curve') ? 'Verschiebung (K)' : 'Zieltemp. (°C)';
+}
+updateZ1ModeUI();
+
+function step(which, dir) {
+  if (which === 'z1') {
+    const [lo, hi] = z1Range();
+    z1 = Math.min(hi, Math.max(lo, z1 + dir));
+    document.getElementById('z1val').textContent = z1;
+  }
+  else if (which === 'z1c') { z1c += dir; document.getElementById('z1cval').textContent = z1c; }
+  else { dhw += dir; document.getElementById('dhwval').textContent = dhw; }
+}
+function sendZ1() {
+  if (!z1Mode || !z1Known) { toast('Werte der Wärmepumpe noch nicht da – bitte kurz warten'); return; }
+  const [lo, hi] = z1Range();
+  if (z1 < lo || z1 > hi) {
+    toast(`Ungültig: im ${z1Mode === 'curve' ? 'Heizkurven' : 'Festwert'}-Modus sind nur ${lo} bis ${hi} erlaubt`);
+    return;
+  }
+  sendCmd('SetZ1HeatRequestTemperature', z1);
+}
+
+// ---- Verbindung zum VL-Regler (Port 8081, über den eigenen Server abgefragt)
+document.getElementById('reglerLink').href = location.protocol + '//' + location.hostname + ':8081/';
+let vorschlag = null;
+function reglerAbfragen() {
+  fetch('api/regler').then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    const b = d.betrieb;
+    document.getElementById('reglerHint').textContent =
+      b === 'aktiv' ? '⚙️ Der VL-Regler ist aktiv und verstellt diesen Wert selbst nach den Heizkörperventilen.'
+      : b === 'beobachten' ? 'VL-Regler im Modus „Beobachten“ – er stellt nichts.' : '';
+    const L = d.lernen || {};
+    vorschlag = L.neu || null;
+    document.getElementById('vorschlagText').textContent = L.text ? 'VL-Regler: ' + L.text : '';
+    document.getElementById('vorschlagBtn').hidden = !vorschlag;
+  }).catch(() => {
+    document.getElementById('reglerHint').textContent = '';
+    document.getElementById('vorschlagText').textContent = '';
+    document.getElementById('vorschlagBtn').hidden = true;
+  });
+}
+function vorschlagUebernehmen() {
+  if (!vorschlag) return;
+  const [ol, th, oh, tl] = vorschlag;
+  document.getElementById('curveOutsideLow').value = ol;
+  document.getElementById('curveTargetHigh').value = th;
+  document.getElementById('curveOutsideHigh').value = oh;
+  document.getElementById('curveTargetLow').value = tl;
+  renderCurveChart();
+  toast('Vorschlag eingetragen – prüfen und „Heizkurve senden“');
+}
+reglerAbfragen();
+setInterval(reglerAbfragen, 60000);
+function sendZ1Cool() { sendCmd('SetZ1CoolRequestTemperature', z1c); }
+function sendDhw() { sendCmd('SetDHWTemp', dhw); }
+
+function sendCurve() {
+  const th = document.getElementById('curveTargetHigh').value;
+  const tl = document.getElementById('curveTargetLow').value;
+  const oh = document.getElementById('curveOutsideHigh').value;
+  const ol = document.getElementById('curveOutsideLow').value;
+  if ([th, tl, oh, ol].some(v => v === '' || isNaN(Number(v)))) { toast('Bitte alle vier Werte ausfüllen'); return; }
+  if (Number(ol) >= Number(oh)) { toast('Außentemp. „kalt“ muss kleiner sein als „mild“'); return; }
+  if (Number(th) < Number(tl)) { toast('Vorlauf bei Kälte muss mindestens so hoch sein wie bei mildem Wetter'); return; }
+  if (Number(th) > 55 || Number(tl) < 20) { toast('Vorlauf nur zwischen 20 und 55 °C'); return; }
+  if (!confirm(`Heizkurve senden?\n${ol} °C außen → ${th} °C Vorlauf\n${oh} °C außen → ${tl} °C Vorlauf`)) return;
+  const payload = JSON.stringify({ zone1: { heat: { target: { high: Number(th), low: Number(tl) },
+    outside: { high: Number(oh), low: Number(ol) } } } });
+  sendCmd('SetCurves', payload);
+}
+
+function renderCurveChart() {
+  const th = parseFloat(document.getElementById('curveTargetHigh').value);
+  const tl = parseFloat(document.getElementById('curveTargetLow').value);
+  const oh = parseFloat(document.getElementById('curveOutsideHigh').value);
+  const ol = parseFloat(document.getElementById('curveOutsideLow').value);
+  const svg = document.getElementById('curveChart');
+  const W = 320, H = 170, padL = 38, padB = 24, padT = 10, padR = 10;
+  const xMin = Math.min(ol, -20), xMax = Math.max(oh, 20);
+  const yMin = Math.min(tl, 20), yMax = Math.max(th, 55);
+  const x2px = x => padL + (x - xMin) / (xMax - xMin) * (W - padL - padR);
+  const y2px = y => H - padB - (y - yMin) / (yMax - yMin) * (H - padT - padB);
+
+  const p1x = x2px(ol), p1y = y2px(th);
+  const p2x = x2px(oh), p2y = y2px(tl);
+  const leftFlatX = x2px(xMin);
+  const rightFlatX = x2px(xMax);
+
+  let dot = '';
+  if (outsideTemp !== null) {
+    let ty;
+    if (outsideTemp <= ol) ty = th;
+    else if (outsideTemp >= oh) ty = tl;
+    else ty = th + (tl - th) * (outsideTemp - ol) / (oh - ol);
+    dot = `<circle cx="${x2px(outsideTemp)}" cy="${y2px(ty)}" r="5" fill="#3ec06a" stroke="#0b0d10" stroke-width="1.5"/>
+           <text x="${x2px(outsideTemp)}" y="${y2px(ty)-10}" fill="#e8ebef" font-size="10" text-anchor="middle">${outsideTemp}°C</text>`;
+  }
+
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}" stroke="#8891a0" stroke-width="1"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#8891a0" stroke-width="1"/>
+    <polyline points="${leftFlatX},${p1y} ${p1x},${p1y} ${p2x},${p2y} ${rightFlatX},${p2y}"
+      fill="none" stroke="#3b8ef0" stroke-width="2.5"/>
+    <text x="${padL}" y="${H-6}" fill="#8891a0" font-size="9">${xMin}°C</text>
+    <text x="${W-padR}" y="${H-6}" fill="#8891a0" font-size="9" text-anchor="end">${xMax}°C</text>
+    <text x="4" y="${padT+4}" fill="#8891a0" font-size="9">${Math.round(yMax)}°</text>
+    <text x="4" y="${H-padB}" fill="#8891a0" font-size="9">${Math.round(yMin)}°</text>
+    ${dot}
+  `;
+}
+renderCurveChart();
+
+const ACTIONS = [
+  ['SetHeatpump|1', 'Wärmepumpe EIN'],
+  ['SetHeatpump|0', 'Wärmepumpe AUS'],
+  ['SetQuietMode|0', 'Flüstermodus AUS'],
+  ['SetQuietMode|1', 'Flüstermodus Stufe 1'],
+  ['SetQuietMode|2', 'Flüstermodus Stufe 2'],
+  ['SetQuietMode|3', 'Flüstermodus Stufe 3'],
+  ['SetOperationMode|0', 'Modus: nur Heizen'],
+  ['SetOperationMode|1', 'Modus: nur Kühlen'],
+  ['SetOperationMode|2', 'Modus: Auto'],
+  ['SetOperationMode|3', 'Modus: nur Warmwasser'],
+  ['SetOperationMode|4', 'Modus: Heizen + Warmwasser']
+];
+let schedule = [];
+let schedEnabled = true;
+let saveTimer = null;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function applyMaster() {
+  document.getElementById('schedMaster').checked = schedEnabled;
+  const t = document.getElementById('schedMasterText');
+  t.textContent = schedEnabled ? 'AN' : 'AUS';
+  t.style.color = schedEnabled ? 'var(--on)' : 'var(--off)';
+  document.getElementById('schedTable').classList.toggle('master-off', !schedEnabled);
+}
+
+function renderSchedule() {
+  applyMaster();
+  const body = document.getElementById('schedList');
+  if (!schedule.length) {
+    body.innerHTML = '<tr><td colspan="11" class="sub" style="padding:14px 0;">Noch keine Einträge – mit „+ Eintrag" einen anlegen.</td></tr>';
+    return;
+  }
+  body.innerHTML = schedule.map((e, i) => {
+    const key = e.command + '|' + e.value;
+    let opts = ACTIONS.map(a => '<option value="' + esc(a[0]) + '"' + (a[0] === key ? ' selected' : '') + '>' + esc(a[1]) + '</option>').join('');
+    if (!ACTIONS.some(a => a[0] === key)) opts = '<option value="' + esc(key) + '" selected>' + esc(e.command + ' = ' + e.value) + '</option>' + opts;
+    let days = '';
+    for (let d = 1; d <= 7; d++) {
+      days += '<td><input type="checkbox"' + (e.days.includes(d) ? ' checked' : '') + ' onchange="toggleDay(' + i + ',' + d + ')"></td>';
+    }
+    return '<tr' + (e.enabled ? '' : ' class="off"') + '>' +
+      '<td><input type="checkbox" title="Eintrag aktiv"' + (e.enabled ? ' checked' : '') + ' onchange="setSched(' + i + ',\'enabled\',this.checked)"></td>' +
+      '<td><input type="time" value="' + esc(e.time) + '" onchange="setSched(' + i + ',\'time\',this.value)"></td>' +
+      '<td class="l"><select onchange="setSchedAction(' + i + ',this.value)">' + opts + '</select></td>' +
+      days +
+      '<td><button class="secondary x" title="Eintrag löschen" onclick="removeSchedule(' + i + ')">✕</button></td></tr>';
+  }).join('');
+}
+
+function setMaster(v) { schedEnabled = v; applyMaster(); queueSave(); }
+function addSchedule() {
+  schedule.push({ id: '', time: '06:00', days: [1, 2, 3, 4, 5, 6, 7], command: 'SetHeatpump', value: '1', enabled: true });
+  renderSchedule();
+  queueSave();
+}
+function removeSchedule(i) { schedule.splice(i, 1); renderSchedule(); queueSave(); }
+function setSched(i, field, v) {
+  if (field === 'time' && !v) return;
+  schedule[i][field] = v;
+  if (field === 'time') schedule.sort((a, b) => a.time.localeCompare(b.time));
+  renderSchedule();
+  queueSave();
+}
+function setSchedAction(i, key) {
+  const p = key.split('|');
+  schedule[i].command = p[0];
+  schedule[i].value = p[1];
+  queueSave();
+}
+function toggleDay(i, d) {
+  const days = schedule[i].days;
+  const at = days.indexOf(d);
+  if (at >= 0) {
+    if (days.length === 1) { toast('Mindestens ein Wochentag nötig'); renderSchedule(); return; }
+    days.splice(at, 1);
+  } else { days.push(d); days.sort(); }
+  queueSave();
+}
+function queueSave() {
+  document.getElementById('schedMsg').textContent = 'Speichere…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveSchedule, 500);
+}
+function saveSchedule() {
+  fetch('api/schedule', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ schedule: schedule, enabled: schedEnabled })
+  }).then(r => r.json().then(j => {
+    if (!r.ok) throw new Error(j.error || r.status);
+    document.getElementById('schedMsg').textContent = 'Gespeichert ✓';
+  })).catch(e => {
+    document.getElementById('schedMsg').textContent = 'Fehler: ' + e.message;
+  });
+}
+
+let logItems = [];
+function renderLog(items) {
+  logItems = (items || []).slice(-40);
+  drawLog();
+}
+function addLog(entry) { logItems.push(entry); if (logItems.length > 40) logItems.shift(); drawLog(); }
+function drawLog() {
+  const el = document.getElementById('logList');
+  el.innerHTML = logItems.length
+    ? logItems.slice().reverse().map(e => '<div>' + esc(e.ts) + '  ' + esc(e.msg) + '</div>').join('')
+    : '<div>Noch nichts passiert.</div>';
+}
+
+connect();
+</script>
+
+<div id="toast"></div>
+</body>
+</html>
